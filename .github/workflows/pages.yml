@@ -1,0 +1,74 @@
+name: Pubblica Protocollo Risonanza
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Scarica il repository
+        uses: actions/checkout@v6
+
+      - name: Estrai il progetto dallo ZIP
+        run: |
+          unzip -o galeota_risonanza_browser_gratis_v2.zip -d .
+
+      - name: Prepara Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Installa le dipendenze gratuite
+        run: npm install --no-audit --no-fund
+
+      - name: Esegui i test
+        run: npm test
+
+      - name: Compila l'applicazione
+        run: npm run build
+
+      - name: Scarica l'archivio mondiale delle città GeoNames
+        run: |
+          mkdir -p .tmp
+          curl -L --fail --retry 4 -o .tmp/cities500.zip https://download.geonames.org/export/dump/cities500.zip
+          curl -L --fail --retry 4 -o .tmp/admin1CodesASCII.txt https://download.geonames.org/export/dump/admin1CodesASCII.txt
+          curl -L --fail --retry 4 -o .tmp/countryInfo.txt https://download.geonames.org/export/dump/countryInfo.txt
+          unzip -p .tmp/cities500.zip > .tmp/cities500.txt
+
+      - name: Crea l'indice mondiale delle città
+        run: npm run build:places
+
+      - name: Configura GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Carica il sito compilato
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Pubblica su GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
